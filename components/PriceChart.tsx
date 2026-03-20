@@ -41,6 +41,8 @@ interface PriceChartProps {
   startDate: string
   onStartDateChange: (date: string) => void
   minStartDate: string
+  refreshKey: number
+  onRefresh: () => void
 }
 
 function getChartColors(isDark: boolean) {
@@ -82,6 +84,8 @@ export default function PriceChart({
   startDate,
   onStartDateChange,
   minStartDate,
+  refreshKey,
+  onRefresh,
 }: PriceChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -92,6 +96,19 @@ export default function PriceChart({
   const fit2Ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   const maxDateRef = useRef<string | null>(null)
   const fetchGenRef = useRef(0)
+
+  // Refs per tenir sempre els valors actuals dins del callback sense recrear-lo
+  const selectedAssetsRef = useRef(selectedAssets)
+  const showPortfolioRef = useRef(showPortfolio)
+  const showPortfolioEurRef = useRef(showPortfolioEur)
+  const startDateRef = useRef(startDate)
+  const scaleRef = useRef(scale)
+  useEffect(() => { selectedAssetsRef.current = selectedAssets }, [selectedAssets])
+  useEffect(() => { showPortfolioRef.current = showPortfolio }, [showPortfolio])
+  useEffect(() => { showPortfolioEurRef.current = showPortfolioEur }, [showPortfolioEur])
+  useEffect(() => { startDateRef.current = startDate }, [startDate])
+  useEffect(() => { scaleRef.current = scale }, [scale])
+
   const [isDark, setIsDark] = useState(false)
   const [stats, setStats] = useState<SeriesStats[]>([])
 
@@ -188,13 +205,14 @@ export default function PriceChart({
   const zoomTo = useCallback((years: number | null) => {
     if (years === null) {
       onStartDateChange(minStartDate)
-      return
+    } else {
+      const toDate = maxDateRef.current ?? new Date().toISOString().split('T')[0]
+      const from = new Date(toDate)
+      from.setFullYear(from.getFullYear() - years)
+      onStartDateChange(from.toISOString().split('T')[0])
     }
-    const toDate = maxDateRef.current ?? new Date().toISOString().split('T')[0]
-    const from = new Date(toDate)
-    from.setFullYear(from.getFullYear() - years)
-    onStartDateChange(from.toISOString().split('T')[0])
-  }, [onStartDateChange, minStartDate])
+    onRefresh()
+  }, [onStartDateChange, onRefresh, minStartDate])
 
   const fetchAndRenderData = useCallback(async () => {
     if (!chartRef.current) return
@@ -202,6 +220,13 @@ export default function PriceChart({
     if (fit2Ref.current) clearTimeout(fit2Ref.current)
 
     const gen = ++fetchGenRef.current
+
+    // Llegim els valors actuals dels refs en el moment d'execució
+    const selectedAssets = selectedAssetsRef.current
+    const showPortfolio = showPortfolioRef.current
+    const showPortfolioEur = showPortfolioEurRef.current
+    const startDate = startDateRef.current
+    const scale = scaleRef.current
 
     const minMove = scale === 'log' ? 1 : 10000
     const priceFormat = { type: 'price' as const, precision: 0, minMove }
@@ -343,7 +368,8 @@ export default function PriceChart({
     const chart = chartRef.current
     fit1Ref.current = setTimeout(() => { chart?.timeScale().fitContent() }, 50)
     fit2Ref.current = setTimeout(() => { chart?.timeScale().fitContent() }, 600)
-  }, [selectedAssets, showPortfolio, showPortfolioEur, startDate, scale])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey])
 
   useEffect(() => {
     fetchAndRenderData()

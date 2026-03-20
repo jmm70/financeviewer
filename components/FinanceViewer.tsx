@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useCallback } from 'react'
 import { Database, RefreshCw } from 'lucide-react'
 import ThemeToggle from './ThemeToggle'
 import PriceChart, { SelectedAsset } from './PriceChart'
@@ -38,6 +38,8 @@ export default function FinanceViewer() {
   const [updateLoading, setUpdateLoading] = useState(false)
   const [statusMessage, setStatusMessage] = useState<string | null>(null)
   const [statusType, setStatusType] = useState<'success' | 'error' | 'info'>('info')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const handleRefresh = useCallback(() => setRefreshKey((k) => k + 1), [])
 
   const activeRows = assetRows.filter((r) => r.symbol !== '')
   const totalWeight = activeRows.reduce((sum, r) => sum + r.weight, 0)
@@ -208,6 +210,8 @@ export default function FinanceViewer() {
             startDate={startDate}
             onStartDateChange={setStartDate}
             minStartDate={MIN_START_DATE}
+            refreshKey={refreshKey}
+            onRefresh={handleRefresh}
           />
         </div>
 
@@ -259,10 +263,10 @@ export default function FinanceViewer() {
             ))}
           </div>
 
-          {/* Weight total & error */}
+          {/* Weight total, error i botó */}
           <div className="mt-3 flex items-center gap-4">
             <span className="text-sm text-gray-600 dark:text-gray-400">
-              Total weight:{' '}
+              Total:{' '}
               <span
                 className={`font-semibold ${
                   weightError
@@ -275,9 +279,17 @@ export default function FinanceViewer() {
             </span>
             {weightError && (
               <span className="text-sm text-red-600 dark:text-red-400 font-medium">
-                Weights must sum to 100%
+                La suma ha de ser 100%
               </span>
             )}
+            <button
+              onClick={handleRefresh}
+              disabled={weightError}
+              className="ml-auto flex items-center gap-2 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Actualitzar gràfic
+            </button>
           </div>
         </div>
 
