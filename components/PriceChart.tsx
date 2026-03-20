@@ -114,7 +114,6 @@ export default function PriceChart({
   const [stats, setStats] = useState<SeriesStats[]>([])
   const [activePeriod, setActivePeriod] = useState<number | 'MAX' | null>(null)
   const [loading, setLoading] = useState(true)
-  const [debugInfo, setDebugInfo] = useState<string>('—')
 
   useEffect(() => {
     const checkDark = () => {
@@ -208,6 +207,8 @@ export default function PriceChart({
       chartRef.current.remove()
       chartRef.current = null
     }
+    // Clear container DOM to prevent stale internal state from previous chart instance
+    chartContainerRef.current.innerHTML = ''
 
     // Create fresh chart
     const containerWidth = chartContainerRef.current.clientWidth || 800
@@ -245,7 +246,6 @@ export default function PriceChart({
     portfolioEurSeriesRef.current = null
     setStats([])
     setLoading(true)
-    setDebugInfo('fetching...')
 
     const doFetch = async () => {
       const selectedAssets = selectedAssetsRef.current
@@ -253,8 +253,6 @@ export default function PriceChart({
       const showPortfolioEur = showPortfolioEurRef.current
       const startDate = startDateRef.current
       const scale = scaleRef.current
-      console.log('[PriceChart] doFetch start, startDate:', startDate, 'refreshKey:', refreshKey)
-
       const minMove = scale === 'log' ? 1 : 10000
       const priceFormat = { type: 'price' as const, precision: 0, minMove }
 
@@ -266,10 +264,9 @@ export default function PriceChart({
 
       const response = await fetch(`/api/prices?symbols=${encodeURIComponent(symbolsToFetch.join(','))}`)
       if (cancelled) return
-      if (!response.ok) { setDebugInfo('API error ' + response.status); setLoading(false); return }
+      if (!response.ok) { setLoading(false); return }
       const allPrices: PriceRecord[] = await response.json()
       if (cancelled) return
-      console.log('[PriceChart] allPrices:', allPrices.length, 'records')
 
       const bySymbol: Record<string, PriceRecord[]> = {}
       for (const r of allPrices) {
@@ -386,21 +383,13 @@ export default function PriceChart({
       maxDateRef.current = dates[dates.length - 1]
       minDateRef.current = dates[0]
 
-      const info = `startDate=${startDate} effectiveStart=${effectiveStart} dates=${dates.length} [${dates[0]}→${dates[dates.length-1]}]`
-      setDebugInfo(info)
-      console.log('[PriceChart] data ready:', info)
-      console.log('[PriceChart] assetsWithData:', assetsWithData.map(a => a.symbol))
-
-      // Try every timing to understand what works
-      chart.timeScale().fitContent()
-      console.log('[PriceChart] fitContent sync called')
+      // Use chartRef.current (not closure var) in async callbacks so a removed chart is never accessed
       requestAnimationFrame(() => {
-        if (!cancelled) { chart.timeScale().fitContent(); console.log('[PriceChart] fitContent rAF called') }
+        if (cancelled || !chartRef.current) return
+        try { chartRef.current.timeScale().fitContent() } catch { /* chart may have been removed */ }
         fit2Ref.current = setTimeout(() => {
-          if (!cancelled) { chart.timeScale().fitContent(); console.log('[PriceChart] fitContent 300ms called') }
-          setTimeout(() => {
-            if (!cancelled) { chart.timeScale().fitContent(); console.log('[PriceChart] fitContent 1000ms called') }
-          }, 700)
+          if (cancelled || !chartRef.current) return
+          try { chartRef.current.timeScale().fitContent() } catch { /* chart may have been removed */ }
         }, 300)
       })
     }
@@ -480,7 +469,7 @@ export default function PriceChart({
           className="w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700"
         />
       </div>
-      <div className="mt-1 text-xs text-gray-400 font-mono break-all">{debugInfo}</div>
+
 
       {stats.length > 0 && (
         <div className="mt-3 overflow-x-auto">
