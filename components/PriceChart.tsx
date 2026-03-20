@@ -390,7 +390,7 @@ export default function PriceChart({
             ref={echartsRef}
             option={option}
             style={{ width: '100%', height: '100%' }}
-            notMerge={false}
+            notMerge={true}
             opts={{ renderer: 'canvas' }}
           />
         )}
