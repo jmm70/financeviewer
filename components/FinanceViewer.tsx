@@ -151,53 +151,53 @@ export default function FinanceViewer() {
 
   return (
     <div className="min-h-screen bg-white dark:bg-gray-950 text-gray-900 dark:text-gray-100">
-      <div className="max-w-7xl mx-auto px-4 py-6">
+      <div className="max-w-7xl mx-auto px-3 py-3">
         {/* Header */}
-        <header className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+        <header className="flex items-center justify-between mb-3">
+          <h1 className="text-lg font-bold text-gray-900 dark:text-gray-100">
             Finance Viewer
           </h1>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 flex-wrap justify-end">
             {/* Portfolio USD toggle */}
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className="flex items-center gap-1 cursor-pointer">
               <input
                 type="checkbox"
                 checked={showPortfolio}
                 onChange={(e) => setShowPortfolio(e.target.checked)}
-                className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
               />
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Portfolio $</span>
-              <span className="inline-block w-3 h-3 rounded-full" style={{ backgroundColor: '#ef4444' }} />
+              <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Port. $</span>
+              <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#ef4444' }} />
             </label>
             {/* Portfolio EUR toggle */}
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className="flex items-center gap-1 cursor-pointer">
               <input
                 type="checkbox"
                 checked={showPortfolioEur}
                 onChange={(e) => setShowPortfolioEur(e.target.checked)}
-                className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                className="w-3.5 h-3.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
               />
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Portfolio €</span>
-              <span className="inline-block w-3 h-3 rounded-full" style={{ backgroundColor: '#22c55e' }} />
+              <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Port. €</span>
+              <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ backgroundColor: '#22c55e' }} />
             </label>
             <ThemeToggle />
           </div>
         </header>
 
         {/* Chart */}
-        <div className="mb-4 p-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+        <div className="mb-3 p-2 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
               Evolució — Base $10.000
             </h2>
-            <div className="flex items-center gap-2">
-              <label className="text-sm text-gray-500 dark:text-gray-400">Data inici:</label>
+            <div className="flex items-center gap-1.5">
+              <label className="text-xs text-gray-500 dark:text-gray-400">Inici:</label>
               <input
                 type="date"
                 value={startDate}
                 max={new Date().toISOString().split('T')[0]}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="px-2 py-1 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-1.5 py-0.5 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
             </div>
           </div>
@@ -216,25 +216,22 @@ export default function FinanceViewer() {
         </div>
 
         {/* Asset Selector */}
-        <div className="mb-4 p-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3">
-            Asset Selection (up to {MAX_ASSETS})
+        <div className="mb-3 p-2 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">
+            Assets (màx. {MAX_ASSETS})
           </h2>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {assetRows.map((row, index) => (
-              <div key={index} className="flex items-center gap-3">
-                {/* Color indicator */}
+              <div key={index} className="flex items-center gap-2">
                 <div
-                  className="w-3 h-3 rounded-full flex-shrink-0"
+                  className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                   style={{ backgroundColor: ASSET_COLORS[index] }}
                 />
-
-                {/* Asset dropdown */}
                 <select
                   value={row.symbol}
                   onChange={(e) => handleSymbolChange(index, e.target.value)}
-                  className="flex-1 px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="flex-1 px-2 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 >
                   <option value="">— None —</option>
                   {ASSETS.filter((a) => SELECTABLE_ASSETS.includes(a.symbol)).map((asset) => (
@@ -243,9 +240,7 @@ export default function FinanceViewer() {
                     </option>
                   ))}
                 </select>
-
-                {/* Weight input */}
-                <div className="flex items-center gap-1 flex-shrink-0">
+                <div className="flex items-center gap-0.5 flex-shrink-0">
                   <input
                     type="number"
                     min={0}
@@ -255,56 +250,49 @@ export default function FinanceViewer() {
                     disabled={!row.symbol}
                     onChange={(e) => handleWeightChange(index, parseFloat(e.target.value))}
                     placeholder="0"
-                    className="w-20 px-2 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="w-14 px-1.5 py-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-40 disabled:cursor-not-allowed"
                   />
-                  <span className="text-sm text-gray-500 dark:text-gray-400">%</span>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">%</span>
                 </div>
               </div>
             ))}
           </div>
 
-          {/* Weight total, error i botó */}
-          <div className="mt-3 flex items-center gap-4">
-            <span className="text-sm text-gray-600 dark:text-gray-400">
+          <div className="mt-2 flex items-center gap-3">
+            <span className="text-xs text-gray-600 dark:text-gray-400">
               Total:{' '}
-              <span
-                className={`font-semibold ${
-                  weightError
-                    ? 'text-red-600 dark:text-red-400'
-                    : 'text-green-600 dark:text-green-400'
-                }`}
-              >
+              <span className={`font-semibold ${weightError ? 'text-red-600 dark:text-red-400' : 'text-green-600 dark:text-green-400'}`}>
                 {totalWeight.toFixed(1)}%
               </span>
             </span>
             {weightError && (
-              <span className="text-sm text-red-600 dark:text-red-400 font-medium">
-                La suma ha de ser 100%
+              <span className="text-xs text-red-600 dark:text-red-400 font-medium">
+                Ha de ser 100%
               </span>
             )}
             <button
               onClick={handleRefresh}
               disabled={weightError}
-              className="ml-auto flex items-center gap-2 px-4 py-1.5 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:cursor-not-allowed text-white rounded-lg text-sm font-medium transition-colors"
+              className="ml-auto flex items-center gap-1.5 px-3 py-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-gray-700 disabled:cursor-not-allowed text-white rounded text-xs font-medium transition-colors"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Actualitzar gràfic
+              <RefreshCw className="w-3 h-3" />
+              Actualitzar
             </button>
           </div>
         </div>
 
         {/* Data Management */}
-        <div className="mt-4 p-4 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3">
+        <div className="p-2 rounded-xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-2">
             Data Management
           </h2>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={handleSeed}
               disabled={seedLoading || updateLoading}
-              className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white rounded-lg text-sm font-medium transition-colors duration-150"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white rounded text-xs font-medium transition-colors"
             >
-              <Database className={`w-4 h-4 ${seedLoading ? 'animate-pulse' : ''}`} />
+              <Database className={`w-3.5 h-3.5 ${seedLoading ? 'animate-pulse' : ''}`} />
               {seedLoading
                 ? seedProgress
                   ? `Seeding... (${seedProgress.current}/${seedProgress.total})`
@@ -314,15 +302,15 @@ export default function FinanceViewer() {
             <button
               onClick={handleUpdate}
               disabled={seedLoading || updateLoading}
-              className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-lg text-sm font-medium transition-colors duration-150"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded text-xs font-medium transition-colors"
             >
-              <RefreshCw className={`w-4 h-4 ${updateLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${updateLoading ? 'animate-spin' : ''}`} />
               {updateLoading ? 'Updating...' : 'Update Recent Data'}
             </button>
           </div>
 
           {statusMessage && (
-            <div className={`mt-3 px-4 py-2 rounded-lg border text-sm ${statusColors[statusType]}`}>
+            <div className={`mt-2 px-3 py-1.5 rounded border text-xs ${statusColors[statusType]}`}>
               {statusMessage}
             </div>
           )}

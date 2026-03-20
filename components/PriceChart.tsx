@@ -131,7 +131,9 @@ export default function PriceChart({
     if (!chartContainerRef.current) return
     const resizeObserver = new ResizeObserver((entries) => {
       if (entries.length === 0 || !chartRef.current) return
-      chartRef.current.applyOptions({ width: entries[0].contentRect.width })
+      const w = entries[0].contentRect.width
+      const h = w < 480 ? 280 : w < 768 ? 360 : 480
+      chartRef.current.applyOptions({ width: w, height: h })
     })
     resizeObserver.observe(chartContainerRef.current)
     return () => resizeObserver.disconnect()
@@ -206,6 +208,8 @@ export default function PriceChart({
     }
 
     // Create fresh chart
+    const containerWidth = chartContainerRef.current.clientWidth || 800
+    const chartHeight = containerWidth < 480 ? 280 : containerWidth < 768 ? 360 : 480
     const chart = createChart(chartContainerRef.current, {
       layout: {
         background: { type: ColorType.Solid, color: colors.background },
@@ -216,8 +220,8 @@ export default function PriceChart({
         vertLines: { color: colors.grid },
         horzLines: { color: colors.grid },
       },
-      width: chartContainerRef.current.clientWidth || 800,
-      height: 480,
+      width: containerWidth,
+      height: chartHeight,
       localization: {
         priceFormatter: (price: number) => Math.round(price).toLocaleString('de-DE'),
       },
@@ -372,17 +376,12 @@ export default function PriceChart({
 
       if (cancelled) return
       setStats(newStats)
-      const minDate = dates[0]
-      const maxDate = dates[dates.length - 1]
-      maxDateRef.current = maxDate
-      minDateRef.current = minDate
+      maxDateRef.current = dates[dates.length - 1]
+      minDateRef.current = dates[0]
 
-      // Chart is fresh with only our series — setVisibleRange works reliably
-      chart.timeScale().setVisibleRange({ from: minDate as Time, to: maxDate as Time })
-      // Fallback in case the first call fires before internal layout is complete
-      fit2Ref.current = setTimeout(() => {
-        if (!cancelled) chart.timeScale().setVisibleRange({ from: minDate as Time, to: maxDate as Time })
-      }, 100)
+      // Fresh chart — fitContent() is reliable here (no stuck time scale state)
+      setTimeout(() => { if (!cancelled) chart.timeScale().fitContent() }, 0)
+      fit2Ref.current = setTimeout(() => { if (!cancelled) chart.timeScale().fitContent() }, 300)
     }
 
     doFetch()
@@ -401,11 +400,11 @@ export default function PriceChart({
 
   return (
     <div className="w-full">
-      <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Escala:</span>
+      <div className="flex items-center gap-1.5 mb-2 flex-wrap">
+        <span className="text-xs font-medium text-gray-700 dark:text-gray-300">Escala:</span>
         <button
           onClick={() => onScaleChange('normal')}
-          className={`px-3 py-1 text-sm rounded-md transition-colors ${
+          className={`px-2 py-0.5 text-xs rounded transition-colors ${
             scale === 'normal'
               ? 'bg-blue-600 text-white'
               : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600'
@@ -413,7 +412,7 @@ export default function PriceChart({
         >Normal</button>
         <button
           onClick={() => onScaleChange('log')}
-          className={`px-3 py-1 text-sm rounded-md transition-colors ${
+          className={`px-2 py-0.5 text-xs rounded transition-colors ${
             scale === 'log'
               ? 'bg-blue-600 text-white'
               : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600'
@@ -426,7 +425,7 @@ export default function PriceChart({
           <button
             key={y}
             onClick={() => zoomTo(y)}
-            className={`px-3 py-1 text-sm rounded-md transition-colors ${
+            className={`px-2 py-0.5 text-xs rounded transition-colors ${
               activePeriod === y
                 ? 'bg-blue-600 text-white'
                 : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600'
@@ -435,7 +434,7 @@ export default function PriceChart({
         ))}
         <button
           onClick={() => zoomTo(null)}
-          className={`px-3 py-1 text-sm rounded-md transition-colors ${
+          className={`px-2 py-0.5 text-xs rounded transition-colors ${
             activePeriod === 'MAX'
               ? 'bg-blue-600 text-white'
               : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600'
@@ -444,14 +443,13 @@ export default function PriceChart({
 
         <button
           onClick={fitAll}
-          className="ml-auto px-3 py-1 text-sm rounded-md bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
-        >↔ Ajustar tot</button>
+          className="ml-auto px-2 py-0.5 text-xs rounded bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+        >↔</button>
       </div>
 
       <div
         ref={chartContainerRef}
         className="w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700"
-        style={{ height: '480px' }}
       />
 
       {stats.length > 0 && (
