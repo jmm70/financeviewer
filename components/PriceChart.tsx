@@ -142,8 +142,6 @@ export default function PriceChart({
       timeScale: {
         borderColor: colors.grid,
         rightOffset: 5,
-        fixLeftEdge: true,
-        fixRightEdge: true,
         shiftVisibleRangeOnNewBar: false,
       },
       rightPriceScale: {
