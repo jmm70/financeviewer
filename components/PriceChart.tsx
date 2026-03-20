@@ -113,6 +113,8 @@ export default function PriceChart({
   const [isDark, setIsDark] = useState(false)
   const [stats, setStats] = useState<SeriesStats[]>([])
   const [activePeriod, setActivePeriod] = useState<number | 'MAX' | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [debugInfo, setDebugInfo] = useState<string>('—')
 
   useEffect(() => {
     const checkDark = () => {
@@ -242,6 +244,8 @@ export default function PriceChart({
     portfolioSeriesRef.current = null
     portfolioEurSeriesRef.current = null
     setStats([])
+    setLoading(true)
+    setDebugInfo('fetching...')
 
     const doFetch = async () => {
       const selectedAssets = selectedAssetsRef.current
@@ -249,6 +253,7 @@ export default function PriceChart({
       const showPortfolioEur = showPortfolioEurRef.current
       const startDate = startDateRef.current
       const scale = scaleRef.current
+      console.log('[PriceChart] doFetch start, startDate:', startDate, 'refreshKey:', refreshKey)
 
       const minMove = scale === 'log' ? 1 : 10000
       const priceFormat = { type: 'price' as const, precision: 0, minMove }
@@ -261,9 +266,10 @@ export default function PriceChart({
 
       const response = await fetch(`/api/prices?symbols=${encodeURIComponent(symbolsToFetch.join(','))}`)
       if (cancelled) return
-      if (!response.ok) return
+      if (!response.ok) { setDebugInfo('API error ' + response.status); setLoading(false); return }
       const allPrices: PriceRecord[] = await response.json()
       if (cancelled) return
+      console.log('[PriceChart] allPrices:', allPrices.length, 'records')
 
       const bySymbol: Record<string, PriceRecord[]> = {}
       for (const r of allPrices) {
@@ -376,18 +382,34 @@ export default function PriceChart({
 
       if (cancelled) return
       setStats(newStats)
+      setLoading(false)
       maxDateRef.current = dates[dates.length - 1]
       minDateRef.current = dates[0]
 
-      // Fresh chart — fitContent() is reliable here (no stuck time scale state)
-      setTimeout(() => { if (!cancelled) chart.timeScale().fitContent() }, 0)
-      fit2Ref.current = setTimeout(() => { if (!cancelled) chart.timeScale().fitContent() }, 300)
+      const info = `startDate=${startDate} effectiveStart=${effectiveStart} dates=${dates.length} [${dates[0]}→${dates[dates.length-1]}]`
+      setDebugInfo(info)
+      console.log('[PriceChart] data ready:', info)
+      console.log('[PriceChart] assetsWithData:', assetsWithData.map(a => a.symbol))
+
+      // Try every timing to understand what works
+      chart.timeScale().fitContent()
+      console.log('[PriceChart] fitContent sync called')
+      requestAnimationFrame(() => {
+        if (!cancelled) { chart.timeScale().fitContent(); console.log('[PriceChart] fitContent rAF called') }
+        fit2Ref.current = setTimeout(() => {
+          if (!cancelled) { chart.timeScale().fitContent(); console.log('[PriceChart] fitContent 300ms called') }
+          setTimeout(() => {
+            if (!cancelled) { chart.timeScale().fitContent(); console.log('[PriceChart] fitContent 1000ms called') }
+          }, 700)
+        }, 300)
+      })
     }
 
     doFetch()
 
     return () => {
       cancelled = true
+      setLoading(true)
       if (fit2Ref.current) clearTimeout(fit2Ref.current)
       chart.remove()
       chartRef.current = null
@@ -447,10 +469,18 @@ export default function PriceChart({
         >↔</button>
       </div>
 
-      <div
-        ref={chartContainerRef}
-        className="w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700"
-      />
+      <div className="relative">
+        {loading && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-white dark:bg-gray-950 rounded-lg">
+            <span className="text-xs text-gray-400">Carregant dades...</span>
+          </div>
+        )}
+        <div
+          ref={chartContainerRef}
+          className="w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700"
+        />
+      </div>
+      <div className="mt-1 text-xs text-gray-400 font-mono break-all">{debugInfo}</div>
 
       {stats.length > 0 && (
         <div className="mt-3 overflow-x-auto">
