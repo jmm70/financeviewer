@@ -161,7 +161,11 @@ export default function PriceChart({
           return `${date}<br/>${lines}`
         },
       },
-      series: seriesData.map((s) => ({
+      series: seriesData.filter((s) => {
+        if (s.name === 'Portfolio $') return showPortfolio
+        if (s.name === 'Portfolio €') return showPortfolioEur
+        return true
+      }).map((s) => ({
         name: s.name,
         type: 'line',
         data: s.data,
@@ -174,7 +178,7 @@ export default function PriceChart({
       })),
       dataZoom: [{ type: 'inside', filterMode: 'none', zoomOnMouseWheel: true }],
     }
-  }, [isDark, scale, seriesData])
+  }, [isDark, scale, seriesData, showPortfolio, showPortfolioEur])
 
   const fitAll = useCallback(() => {
     echartsRef.current?.getEchartsInstance().dispatchAction({ type: 'dataZoom', start: 0, end: 100 })
