@@ -95,7 +95,6 @@ export default function PriceChart({
   const fit1Ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fit2Ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   const maxDateRef = useRef<string | null>(null)
-  const fetchGenRef = useRef(0)
 
   // Refs per tenir sempre els valors actuals dins del callback sense recrear-lo
   const selectedAssetsRef = useRef(selectedAssets)
@@ -220,166 +219,162 @@ export default function PriceChart({
     onRefresh()
   }, [onStartDateChange, onRefresh, minStartDate])
 
-  const fetchAndRenderData = useCallback(async () => {
-    if (!chartRef.current) return
-    if (fit1Ref.current) clearTimeout(fit1Ref.current)
-    if (fit2Ref.current) clearTimeout(fit2Ref.current)
+  useEffect(() => {
+    let cancelled = false
 
-    const gen = ++fetchGenRef.current
-
-    // Llegim els valors actuals dels refs en el moment d'execució
-    const selectedAssets = selectedAssetsRef.current
-    const showPortfolio = showPortfolioRef.current
-    const showPortfolioEur = showPortfolioEurRef.current
-    const startDate = startDateRef.current
-    const scale = scaleRef.current
-
-    const minMove = scale === 'log' ? 1 : 10000
-    const priceFormat = { type: 'price' as const, precision: 0, minMove }
-
-    seriesRef.current.forEach((s) => { try { chartRef.current?.removeSeries(s) } catch {} })
-    seriesRef.current = []
-    ;[portfolioSeriesRef, portfolioEurSeriesRef].forEach((ref) => {
-      if (ref.current) { try { chartRef.current?.removeSeries(ref.current) } catch {} ref.current = null }
-    })
-    setStats([])
-
-    const activeAssets = selectedAssets.filter((a) => a.symbol)
-    if (activeAssets.length === 0) return
-
-    const symbolsToFetch = activeAssets.map((a) => a.symbol)
-    if (showPortfolioEur) symbolsToFetch.push('EURUSD=X')
-
-    const response = await fetch(`/api/prices?symbols=${encodeURIComponent(symbolsToFetch.join(','))}`)
-    if (gen !== fetchGenRef.current) return
-    if (!response.ok) return
-    const allPrices: PriceRecord[] = await response.json()
-    if (gen !== fetchGenRef.current) return
-
-    const bySymbol: Record<string, PriceRecord[]> = {}
-    for (const r of allPrices) {
-      if (!bySymbol[r.symbol]) bySymbol[r.symbol] = []
-      bySymbol[r.symbol].push(r)
-    }
-
-    const firstDates = activeAssets.map((a) => bySymbol[a.symbol]?.[0]?.date).filter(Boolean) as string[]
-    if (!firstDates.length) return
-    const latestFirst = firstDates.reduce((a, b) => (a > b ? a : b))
-    const effectiveStart = startDate > latestFirst ? startDate : latestFirst
-
-    const normalizedBySymbol: Record<string, Record<string, number>> = {}
-
-    for (const asset of activeAssets) {
-      const records = bySymbol[asset.symbol]
-      if (!records?.length) continue
-      const filtered = records.filter((r) => r.date >= effectiveStart)
-      if (!filtered.length) continue
-      const basePrice = filtered[0].adjClose || filtered[0].close
-      if (!basePrice) continue
-
-      normalizedBySymbol[asset.symbol] = {}
-      const lineData: LineData[] = filtered.map((r) => {
-        const value = ((r.adjClose || r.close) / basePrice) * BASE_VALUE
-        normalizedBySymbol[asset.symbol][r.date] = value
-        return { time: r.date as `${number}-${number}-${number}`, value }
-      })
-
+    const doFetch = async () => {
       if (!chartRef.current) return
-      const series = chartRef.current.addLineSeries({
-        color: asset.color, lineWidth: 1, title: asset.name,
-        priceLineVisible: false, lastValueVisible: true,
-        priceFormat,
+      if (fit1Ref.current) clearTimeout(fit1Ref.current)
+      if (fit2Ref.current) clearTimeout(fit2Ref.current)
+
+      const selectedAssets = selectedAssetsRef.current
+      const showPortfolio = showPortfolioRef.current
+      const showPortfolioEur = showPortfolioEurRef.current
+      const startDate = startDateRef.current
+      const scale = scaleRef.current
+
+      const minMove = scale === 'log' ? 1 : 10000
+      const priceFormat = { type: 'price' as const, precision: 0, minMove }
+
+      seriesRef.current.forEach((s) => { try { chartRef.current?.removeSeries(s) } catch {} })
+      seriesRef.current = []
+      ;[portfolioSeriesRef, portfolioEurSeriesRef].forEach((ref) => {
+        if (ref.current) { try { chartRef.current?.removeSeries(ref.current) } catch {} ref.current = null }
       })
-      series.setData(lineData)
-      seriesRef.current.push(series)
-    }
+      setStats([])
 
-    const assetsWithData = activeAssets.filter((a) => normalizedBySymbol[a.symbol])
-    if (!assetsWithData.length) return
+      const activeAssets = selectedAssets.filter((a) => a.symbol)
+      if (activeAssets.length === 0) return
 
-    const refAsset = assetsWithData.reduce((a, b) =>
-      Object.keys(normalizedBySymbol[a.symbol]).length >= Object.keys(normalizedBySymbol[b.symbol]).length ? a : b
-    )
-    const dates = Object.keys(normalizedBySymbol[refAsset.symbol]).sort()
-    if (!dates.length) return
+      const symbolsToFetch = activeAssets.map((a) => a.symbol)
+      if (showPortfolioEur) symbolsToFetch.push('EURUSD=X')
 
-    const newStats: SeriesStats[] = []
+      const response = await fetch(`/api/prices?symbols=${encodeURIComponent(symbolsToFetch.join(','))}`)
+      if (cancelled) return
+      if (!response.ok) return
+      const allPrices: PriceRecord[] = await response.json()
+      if (cancelled) return
 
-    // Individual asset stats
-    for (const asset of assetsWithData) {
-      const assetDates = Object.keys(normalizedBySymbol[asset.symbol]).sort()
-      const values = assetDates.map((d) => normalizedBySymbol[asset.symbol][d])
-      newStats.push({ name: asset.name, color: asset.color, ...calcStats(values, assetDates[0], assetDates[assetDates.length - 1]) })
-    }
+      const bySymbol: Record<string, PriceRecord[]> = {}
+      for (const r of allPrices) {
+        if (!bySymbol[r.symbol]) bySymbol[r.symbol] = []
+        bySymbol[r.symbol].push(r)
+      }
 
-    // Portfolio USD
-    if (showPortfolio && chartRef.current) {
-      const data: LineData[] = dates.map((date) => {
-        let value = 0
-        for (const asset of assetsWithData) {
-          const v = normalizedBySymbol[asset.symbol]?.[date]
-          if (v !== undefined) value += v * (asset.weight / 100)
-        }
-        return { time: date as `${number}-${number}-${number}`, value }
-      })
-      const s = chartRef.current.addLineSeries({
-        color: '#ef4444', lineWidth: 2, title: 'Portfolio $',
-        priceLineVisible: false, lastValueVisible: true,
-        priceFormat,
-      })
-      s.setData(data)
-      portfolioSeriesRef.current = s
-      const portValues = data.map((d) => d.value as number)
-      newStats.push({ name: 'Portfolio $', color: '#ef4444', ...calcStats(portValues, dates[0], dates[dates.length - 1]) })
-    }
+      const firstDates = activeAssets.map((a) => bySymbol[a.symbol]?.[0]?.date).filter(Boolean) as string[]
+      if (!firstDates.length) return
+      const latestFirst = firstDates.reduce((a, b) => (a > b ? a : b))
+      const effectiveStart = startDate > latestFirst ? startDate : latestFirst
 
-    // Portfolio EUR
-    if (showPortfolioEur && chartRef.current) {
-      const eurRecords = bySymbol['EURUSD=X'] ?? []
-      const eurByDate: Record<string, number> = {}
-      for (const r of eurRecords) eurByDate[r.date] = r.close || r.adjClose
-      const eurSortedDates = Object.keys(eurByDate).sort()
-      const baseEurRate = lookupRate(effectiveStart, eurByDate, eurSortedDates)
+      const normalizedBySymbol: Record<string, Record<string, number>> = {}
 
-      if (baseEurRate && chartRef.current) {
-        const eurData: LineData[] = dates.flatMap((date) => {
-          let usdValue = 0
-          for (const asset of assetsWithData) {
-            const v = normalizedBySymbol[asset.symbol]?.[date]
-            if (v !== undefined) usdValue += v * (asset.weight / 100)
-          }
-          const eurRate = lookupRate(date, eurByDate, eurSortedDates)
-          if (!eurRate) return []
-          return [{ time: date as `${number}-${number}-${number}`, value: usdValue * (baseEurRate / eurRate) }]
+      for (const asset of activeAssets) {
+        const records = bySymbol[asset.symbol]
+        if (!records?.length) continue
+        const filtered = records.filter((r) => r.date >= effectiveStart)
+        if (!filtered.length) continue
+        const basePrice = filtered[0].adjClose || filtered[0].close
+        if (!basePrice) continue
+
+        normalizedBySymbol[asset.symbol] = {}
+        const lineData: LineData[] = filtered.map((r) => {
+          const value = ((r.adjClose || r.close) / basePrice) * BASE_VALUE
+          normalizedBySymbol[asset.symbol][r.date] = value
+          return { time: r.date as `${number}-${number}-${number}`, value }
         })
 
-        if (eurData.length > 0) {
-          const s = chartRef.current.addLineSeries({
-            color: '#22c55e', lineWidth: 2, title: 'Portfolio €',
-            priceLineVisible: false, lastValueVisible: true, lineStyle: 2,
-            priceFormat,
+        if (!chartRef.current || cancelled) return
+        const series = chartRef.current.addLineSeries({
+          color: asset.color, lineWidth: 1, title: asset.name,
+          priceLineVisible: false, lastValueVisible: true,
+          priceFormat,
+        })
+        series.setData(lineData)
+        seriesRef.current.push(series)
+      }
+
+      const assetsWithData = activeAssets.filter((a) => normalizedBySymbol[a.symbol])
+      if (!assetsWithData.length) return
+
+      const refAsset = assetsWithData.reduce((a, b) =>
+        Object.keys(normalizedBySymbol[a.symbol]).length >= Object.keys(normalizedBySymbol[b.symbol]).length ? a : b
+      )
+      const dates = Object.keys(normalizedBySymbol[refAsset.symbol]).sort()
+      if (!dates.length) return
+
+      const newStats: SeriesStats[] = []
+
+      for (const asset of assetsWithData) {
+        const assetDates = Object.keys(normalizedBySymbol[asset.symbol]).sort()
+        const values = assetDates.map((d) => normalizedBySymbol[asset.symbol][d])
+        newStats.push({ name: asset.name, color: asset.color, ...calcStats(values, assetDates[0], assetDates[assetDates.length - 1]) })
+      }
+
+      if (showPortfolio && chartRef.current && !cancelled) {
+        const data: LineData[] = dates.map((date) => {
+          let value = 0
+          for (const asset of assetsWithData) {
+            const v = normalizedBySymbol[asset.symbol]?.[date]
+            if (v !== undefined) value += v * (asset.weight / 100)
+          }
+          return { time: date as `${number}-${number}-${number}`, value }
+        })
+        const s = chartRef.current.addLineSeries({
+          color: '#ef4444', lineWidth: 2, title: 'Portfolio $',
+          priceLineVisible: false, lastValueVisible: true, priceFormat,
+        })
+        s.setData(data)
+        portfolioSeriesRef.current = s
+        const portValues = data.map((d) => d.value as number)
+        newStats.push({ name: 'Portfolio $', color: '#ef4444', ...calcStats(portValues, dates[0], dates[dates.length - 1]) })
+      }
+
+      if (showPortfolioEur && chartRef.current && !cancelled) {
+        const eurRecords = bySymbol['EURUSD=X'] ?? []
+        const eurByDate: Record<string, number> = {}
+        for (const r of eurRecords) eurByDate[r.date] = r.close || r.adjClose
+        const eurSortedDates = Object.keys(eurByDate).sort()
+        const baseEurRate = lookupRate(effectiveStart, eurByDate, eurSortedDates)
+
+        if (baseEurRate && chartRef.current) {
+          const eurData: LineData[] = dates.flatMap((date) => {
+            let usdValue = 0
+            for (const asset of assetsWithData) {
+              const v = normalizedBySymbol[asset.symbol]?.[date]
+              if (v !== undefined) usdValue += v * (asset.weight / 100)
+            }
+            const eurRate = lookupRate(date, eurByDate, eurSortedDates)
+            if (!eurRate) return []
+            return [{ time: date as `${number}-${number}-${number}`, value: usdValue * (baseEurRate / eurRate) }]
           })
-          s.setData(eurData)
-          portfolioEurSeriesRef.current = s
-          const eurValues = eurData.map((d) => d.value as number)
-          const eurDates = eurData.map((d) => d.time as string)
-          newStats.push({ name: 'Portfolio €', color: '#22c55e', dashed: true, ...calcStats(eurValues, eurDates[0], eurDates[eurDates.length - 1]) })
+
+          if (eurData.length > 0 && !cancelled) {
+            const s = chartRef.current.addLineSeries({
+              color: '#22c55e', lineWidth: 2, title: 'Portfolio €',
+              priceLineVisible: false, lastValueVisible: true, lineStyle: 2, priceFormat,
+            })
+            s.setData(eurData)
+            portfolioEurSeriesRef.current = s
+            const eurValues = eurData.map((d) => d.value as number)
+            const eurDates = eurData.map((d) => d.time as string)
+            newStats.push({ name: 'Portfolio €', color: '#22c55e', dashed: true, ...calcStats(eurValues, eurDates[0], eurDates[eurDates.length - 1]) })
+          }
         }
       }
+
+      if (cancelled) return
+      setStats(newStats)
+      maxDateRef.current = dates[dates.length - 1]
+
+      const chart = chartRef.current
+      fit1Ref.current = setTimeout(() => { if (!cancelled) chart?.timeScale().fitContent() }, 50)
+      fit2Ref.current = setTimeout(() => { if (!cancelled) chart?.timeScale().fitContent() }, 600)
     }
 
-    setStats(newStats)
-    maxDateRef.current = dates[dates.length - 1]
-
-    const chart = chartRef.current
-    fit1Ref.current = setTimeout(() => { chart?.timeScale().fitContent() }, 50)
-    fit2Ref.current = setTimeout(() => { chart?.timeScale().fitContent() }, 600)
+    doFetch()
+    return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey])
-
-  useEffect(() => {
-    fetchAndRenderData()
-  }, [fetchAndRenderData])
 
   return (
     <div className="w-full">
