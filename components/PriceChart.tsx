@@ -8,7 +8,6 @@ import {
   LineData,
   PriceScaleMode,
   ColorType,
-  Time,
 } from 'lightweight-charts'
 
 export interface SelectedAsset {
@@ -92,6 +91,7 @@ export default function PriceChart({
   const fit1Ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fit2Ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   const maxDateRef = useRef<string | null>(null)
+  const fetchGenRef = useRef(0)
   const [isDark, setIsDark] = useState(false)
   const [stats, setStats] = useState<SeriesStats[]>([])
 
@@ -201,6 +201,8 @@ export default function PriceChart({
     if (fit1Ref.current) clearTimeout(fit1Ref.current)
     if (fit2Ref.current) clearTimeout(fit2Ref.current)
 
+    const gen = ++fetchGenRef.current
+
     const minMove = scale === 'log' ? 1 : 10000
     const priceFormat = { type: 'price' as const, precision: 0, minMove }
 
@@ -218,8 +220,10 @@ export default function PriceChart({
     if (showPortfolioEur) symbolsToFetch.push('EURUSD=X')
 
     const response = await fetch(`/api/prices?symbols=${encodeURIComponent(symbolsToFetch.join(','))}`)
+    if (gen !== fetchGenRef.current) return
     if (!response.ok) return
     const allPrices: PriceRecord[] = await response.json()
+    if (gen !== fetchGenRef.current) return
 
     const bySymbol: Record<string, PriceRecord[]> = {}
     for (const r of allPrices) {
