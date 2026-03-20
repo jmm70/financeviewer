@@ -51,3 +51,8 @@ App Next.js 16 + MongoDB Atlas + Yahoo Finance per visualitzar actius financers 
 
 ## Bugs coneguts / pendents
 - El zoom manual (mouse wheel / pinch) no funciona bé amb fixLeftEdge/fixRightEdge actius
+
+## Decisions d'arquitectura / futures extensions
+- Tot el projecte és TypeScript — ràtios financers addicionals (Sharpe, Sortino, Beta, correlació) es farien directament en TS al client
+- Si calgués ML/prediccions s'usaria Python (FastAPI) com a microservei separat, desplegat a Google Cloud Run (escala a zero, suporta càlculs llargs >60s que Vercel no permet)
+- Vercel Functions tenen límit de 60s (ja al màxim) — càlculs pesats han d'anar fora de Vercel
