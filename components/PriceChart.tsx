@@ -8,6 +8,7 @@ import {
   LineData,
   PriceScaleMode,
   ColorType,
+  Time,
 } from 'lightweight-charts'
 
 export interface SelectedAsset {
@@ -95,6 +96,7 @@ export default function PriceChart({
   const fit1Ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fit2Ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   const maxDateRef = useRef<string | null>(null)
+  const minDateRef = useRef<string | null>(null)
 
   // Refs per tenir sempre els valors actuals dins del callback sense recrear-lo
   const selectedAssetsRef = useRef(selectedAssets)
@@ -197,7 +199,14 @@ export default function PriceChart({
   }, [scale])
 
   const fitAll = useCallback(() => {
-    chartRef.current?.timeScale().fitContent()
+    if (minDateRef.current && maxDateRef.current) {
+      chartRef.current?.timeScale().setVisibleRange({
+        from: minDateRef.current as Time,
+        to: maxDateRef.current as Time,
+      })
+    } else {
+      chartRef.current?.timeScale().fitContent()
+    }
   }, [])
 
   const zoomTo = useCallback((years: number | null) => {
@@ -362,11 +371,21 @@ export default function PriceChart({
 
       if (cancelled) return
       setStats(newStats)
-      maxDateRef.current = dates[dates.length - 1]
+      const minDate = dates[0]
+      const maxDate = dates[dates.length - 1]
+      maxDateRef.current = maxDate
+      minDateRef.current = minDate
 
       const chart = chartRef.current
-      fit1Ref.current = setTimeout(() => { if (!cancelled) chart?.timeScale().fitContent() }, 50)
-      fit2Ref.current = setTimeout(() => { if (!cancelled) chart?.timeScale().fitContent() }, 600)
+      const applyRange = () => {
+        if (!cancelled && chart) {
+          chart.timeScale().setVisibleRange({ from: minDate as Time, to: maxDate as Time })
+        }
+      }
+      requestAnimationFrame(() => {
+        applyRange()
+        fit2Ref.current = setTimeout(applyRange, 300)
+      })
     }
 
     doFetch()
