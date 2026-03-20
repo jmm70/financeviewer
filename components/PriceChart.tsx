@@ -111,6 +111,7 @@ export default function PriceChart({
 
   const [isDark, setIsDark] = useState(false)
   const [stats, setStats] = useState<SeriesStats[]>([])
+  const [activePeriod, setActivePeriod] = useState<number | 'MAX' | null>(null)
 
   useEffect(() => {
     const checkDark = () => setIsDark(document.documentElement.classList.contains('dark'))
@@ -203,14 +204,19 @@ export default function PriceChart({
   }, [])
 
   const zoomTo = useCallback((years: number | null) => {
-    if (years === null) {
-      onStartDateChange(minStartDate)
-    } else {
-      const toDate = maxDateRef.current ?? new Date().toISOString().split('T')[0]
-      const from = new Date(toDate)
-      from.setFullYear(from.getFullYear() - years)
-      onStartDateChange(from.toISOString().split('T')[0])
-    }
+    const newDate = years === null
+      ? minStartDate
+      : (() => {
+          const toDate = maxDateRef.current ?? new Date().toISOString().split('T')[0]
+          const from = new Date(toDate)
+          from.setFullYear(from.getFullYear() - years)
+          return from.toISOString().split('T')[0]
+        })()
+    // Actualitzem el ref directament per garantir que fetchAndRenderData
+    // llegirà el valor correcte quan onRefresh dispari el fetch
+    startDateRef.current = newDate
+    onStartDateChange(newDate)
+    setActivePeriod(years === null ? 'MAX' : years)
     onRefresh()
   }, [onStartDateChange, onRefresh, minStartDate])
 
@@ -402,12 +408,20 @@ export default function PriceChart({
           <button
             key={y}
             onClick={() => zoomTo(y)}
-            className="px-3 py-1 text-sm rounded-md bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+            className={`px-3 py-1 text-sm rounded-md transition-colors ${
+              activePeriod === y
+                ? 'bg-blue-600 text-white'
+                : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600'
+            }`}
           >{y}A</button>
         ))}
         <button
           onClick={() => zoomTo(null)}
-          className="px-3 py-1 text-sm rounded-md bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+          className={`px-3 py-1 text-sm rounded-md transition-colors ${
+            activePeriod === 'MAX'
+              ? 'bg-blue-600 text-white'
+              : 'bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600'
+          }`}
         >MAX</button>
 
         <button
