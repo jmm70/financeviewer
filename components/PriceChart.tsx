@@ -1,15 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState, useCallback } from 'react'
-import {
-  createChart,
-  IChartApi,
-  ISeriesApi,
-  LineData,
-  PriceScaleMode,
-  ColorType,
-  Time,
-} from 'lightweight-charts'
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react'
+import ReactECharts from 'echarts-for-react'
 
 export interface SelectedAsset {
   symbol: string
@@ -33,6 +25,14 @@ interface SeriesStats {
   dashed?: boolean
 }
 
+interface SeriesEntry {
+  name: string
+  color: string
+  width: number
+  dashed: boolean
+  data: [number, number][]
+}
+
 interface PriceChartProps {
   selectedAssets: SelectedAsset[]
   showPortfolio: boolean
@@ -46,12 +46,12 @@ interface PriceChartProps {
   onRefresh: () => void
 }
 
-function getChartColors(isDark: boolean) {
-  if (isDark) return { background: '#1a1a2e' as const, text: '#e2e8f0', grid: '#2d3748' }
-  return { background: '#ffffff' as const, text: '#1a202c', grid: '#e2e8f0' }
-}
-
 const BASE_VALUE = 10000
+
+function dateToMs(dateStr: string): number {
+  const [y, m, d] = dateStr.split('-').map(Number)
+  return Date.UTC(y, m - 1, d)
+}
 
 function lookupRate(date: string, rateByDate: Record<string, number>, sortedDates: string[]): number | null {
   if (rateByDate[date]) return rateByDate[date]
@@ -88,135 +88,96 @@ export default function PriceChart({
   refreshKey,
   onRefresh,
 }: PriceChartProps) {
-  const chartContainerRef = useRef<HTMLDivElement>(null)
-  const chartRef = useRef<IChartApi | null>(null)
-  const seriesRef = useRef<ISeriesApi<'Line'>[]>([])
-  const portfolioSeriesRef = useRef<ISeriesApi<'Line'> | null>(null)
-  const portfolioEurSeriesRef = useRef<ISeriesApi<'Line'> | null>(null)
-  const rafRef = useRef<number | null>(null)
-  const fit2Ref = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const echartsRef = useRef<ReactECharts>(null)
   const maxDateRef = useRef<string | null>(null)
-  const minDateRef = useRef<string | null>(null)
 
   const selectedAssetsRef = useRef(selectedAssets)
   const showPortfolioRef = useRef(showPortfolio)
   const showPortfolioEurRef = useRef(showPortfolioEur)
   const startDateRef = useRef(startDate)
-  const scaleRef = useRef(scale)
-  const isDarkRef = useRef(false)
   useEffect(() => { selectedAssetsRef.current = selectedAssets }, [selectedAssets])
   useEffect(() => { showPortfolioRef.current = showPortfolio }, [showPortfolio])
   useEffect(() => { showPortfolioEurRef.current = showPortfolioEur }, [showPortfolioEur])
   useEffect(() => { startDateRef.current = startDate }, [startDate])
-  useEffect(() => { scaleRef.current = scale }, [scale])
 
   const [isDark, setIsDark] = useState(false)
   const [stats, setStats] = useState<SeriesStats[]>([])
   const [activePeriod, setActivePeriod] = useState<number | 'MAX' | null>(null)
   const [loading, setLoading] = useState(true)
+  const [seriesData, setSeriesData] = useState<SeriesEntry[]>([])
+  const [chartHeight, setChartHeight] = useState(480)
 
   useEffect(() => {
-    const checkDark = () => {
-      const dark = document.documentElement.classList.contains('dark')
-      setIsDark(dark)
-      isDarkRef.current = dark
-    }
+    const checkDark = () => setIsDark(document.documentElement.classList.contains('dark'))
     checkDark()
-    const observer = new MutationObserver(checkDark)
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => observer.disconnect()
+    const obs = new MutationObserver(checkDark)
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    return () => obs.disconnect()
   }, [])
 
-  // Create chart ONCE on mount — never destroy/recreate between refreshes
   useEffect(() => {
-    if (!chartContainerRef.current) return
-    const colors = getChartColors(isDarkRef.current)
-    const containerWidth = chartContainerRef.current.clientWidth || 800
-    const chartHeight = containerWidth < 480 ? 280 : containerWidth < 768 ? 360 : 480
+    const update = () => setChartHeight(window.innerWidth < 480 ? 280 : window.innerWidth < 768 ? 360 : 480)
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
 
-    const chart = createChart(chartContainerRef.current, {
-      layout: {
-        background: { type: ColorType.Solid, color: colors.background },
-        textColor: colors.text,
-        attributionLogo: false,
+  const option = useMemo(() => {
+    const textColor = isDark ? '#e2e8f0' : '#1a202c'
+    const gridColor = isDark ? '#2d3748' : '#e2e8f0'
+    return {
+      animation: false,
+      backgroundColor: 'transparent',
+      grid: { left: 72, right: 16, top: 10, bottom: 36 },
+      xAxis: {
+        type: 'time',
+        axisLabel: { color: textColor, fontSize: 10 },
+        axisLine: { lineStyle: { color: gridColor } },
+        splitLine: { lineStyle: { color: gridColor } },
       },
-      grid: {
-        vertLines: { color: colors.grid },
-        horzLines: { color: colors.grid },
+      yAxis: {
+        type: scale === 'log' ? 'log' : 'value',
+        axisLabel: {
+          formatter: (v: number) => Math.round(v).toLocaleString('de-DE'),
+          color: textColor,
+          fontSize: 10,
+        },
+        axisLine: { lineStyle: { color: gridColor } },
+        splitLine: { lineStyle: { color: gridColor } },
       },
-      width: containerWidth,
-      height: chartHeight,
-      localization: {
-        priceFormatter: (price: number) => Math.round(price).toLocaleString('de-DE'),
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: isDark ? '#1e293b' : '#ffffff',
+        borderColor: gridColor,
+        textStyle: { color: textColor, fontSize: 11 },
+        axisPointer: { type: 'cross', label: { show: false } },
+        formatter: (params: unknown) => {
+          const p = params as { value: [number, number]; seriesName: string; color: string }[]
+          if (!p?.length) return ''
+          const date = new Date(p[0].value[0]).toISOString().split('T')[0]
+          const lines = p.map((s) =>
+            `<span style="color:${s.color}">●</span> ${s.seriesName}: <b>${Math.round(s.value[1]).toLocaleString('de-DE')}</b>`
+          ).join('<br/>')
+          return `${date}<br/>${lines}`
+        },
       },
-      timeScale: {
-        borderColor: colors.grid,
-        rightOffset: 5,
-        minBarSpacing: 0.1,
-        shiftVisibleRangeOnNewBar: false,
-      },
-      rightPriceScale: {
-        borderColor: colors.grid,
-        mode: scaleRef.current === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
-      },
-      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true },
-      handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true },
-    })
-    chartRef.current = chart
-
-    return () => {
-      chart.remove()
-      chartRef.current = null
+      series: seriesData.map((s) => ({
+        name: s.name,
+        type: 'line',
+        data: s.data,
+        lineStyle: { color: s.color, width: s.width, type: s.dashed ? 'dashed' : 'solid' },
+        itemStyle: { color: s.color },
+        symbol: 'none',
+        emphasis: { disabled: true },
+        large: true,
+        largeThreshold: 200,
+      })),
+      dataZoom: [{ type: 'inside', filterMode: 'none', zoomOnMouseWheel: true }],
     }
-  }, [])
-
-  // ResizeObserver — persistent
-  useEffect(() => {
-    if (!chartContainerRef.current) return
-    const resizeObserver = new ResizeObserver((entries) => {
-      if (entries.length === 0 || !chartRef.current) return
-      const w = entries[0].contentRect.width
-      const h = w < 480 ? 280 : w < 768 ? 360 : 480
-      chartRef.current.applyOptions({ width: w, height: h })
-    })
-    resizeObserver.observe(chartContainerRef.current)
-    return () => resizeObserver.disconnect()
-  }, [])
-
-  // Theme change
-  useEffect(() => {
-    if (!chartRef.current) return
-    const colors = getChartColors(isDark)
-    chartRef.current.applyOptions({
-      layout: { background: { type: ColorType.Solid, color: colors.background }, textColor: colors.text, attributionLogo: false },
-      grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
-      timeScale: { borderColor: colors.grid },
-      rightPriceScale: { borderColor: colors.grid },
-    })
-  }, [isDark])
-
-  // Scale change
-  useEffect(() => {
-    if (!chartRef.current) return
-    const minMove = scale === 'log' ? 1 : 10000
-    const fmt = { type: 'price' as const, precision: 0, minMove }
-    seriesRef.current.forEach((s) => s.applyOptions({ priceFormat: fmt }))
-    portfolioSeriesRef.current?.applyOptions({ priceFormat: fmt })
-    portfolioEurSeriesRef.current?.applyOptions({ priceFormat: fmt })
-    chartRef.current.applyOptions({
-      rightPriceScale: { mode: scale === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
-    })
-  }, [scale])
+  }, [isDark, scale, seriesData])
 
   const fitAll = useCallback(() => {
-    if (minDateRef.current && maxDateRef.current && chartRef.current) {
-      try {
-        chartRef.current.timeScale().setVisibleRange({
-          from: minDateRef.current as Time,
-          to: maxDateRef.current as Time,
-        })
-      } catch { /* ignore */ }
-    }
+    echartsRef.current?.getEchartsInstance().dispatchAction({ type: 'dataZoom', start: 0, end: 100 })
   }, [])
 
   const zoomTo = useCallback((years: number | null) => {
@@ -234,34 +195,18 @@ export default function PriceChart({
     onRefresh()
   }, [onStartDateChange, onRefresh, minStartDate])
 
-  // Data fetch — runs on every refresh, reuses the same persistent chart
+  // Data fetch — runs on every refresh
   useEffect(() => {
-    const chart = chartRef.current
-    if (!chart) return
-
-    // Cancel any pending async operations
     let cancelled = false
-    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
-    if (fit2Ref.current) clearTimeout(fit2Ref.current)
-
-    // Remove old series without destroying the chart
-    seriesRef.current.forEach((s) => { try { chart.removeSeries(s) } catch { /* ignore */ } })
-    seriesRef.current = []
-    if (portfolioSeriesRef.current) { try { chart.removeSeries(portfolioSeriesRef.current) } catch { /* ignore */ }; portfolioSeriesRef.current = null }
-    if (portfolioEurSeriesRef.current) { try { chart.removeSeries(portfolioEurSeriesRef.current) } catch { /* ignore */ }; portfolioEurSeriesRef.current = null }
-
-    setStats([])
     setLoading(true)
+    setSeriesData([])
+    setStats([])
 
     const doFetch = async () => {
       const selectedAssets = selectedAssetsRef.current
       const showPortfolio = showPortfolioRef.current
       const showPortfolioEur = showPortfolioEurRef.current
       const startDate = startDateRef.current
-      const scale = scaleRef.current
-
-      const minMove = scale === 'log' ? 1 : 10000
-      const priceFormat = { type: 'price' as const, precision: 0, minMove }
 
       const activeAssets = selectedAssets.filter((a) => a.symbol)
       if (activeAssets.length === 0) { setLoading(false); return }
@@ -287,6 +232,7 @@ export default function PriceChart({
       const effectiveStart = startDate > latestFirst ? startDate : latestFirst
 
       const normalizedBySymbol: Record<string, Record<string, number>> = {}
+      const newSeriesData: SeriesEntry[] = []
 
       for (const asset of activeAssets) {
         if (cancelled) return
@@ -298,19 +244,12 @@ export default function PriceChart({
         if (!basePrice) continue
 
         normalizedBySymbol[asset.symbol] = {}
-        const lineData: LineData[] = filtered.map((r) => {
+        const data: [number, number][] = filtered.map((r) => {
           const value = ((r.adjClose || r.close) / basePrice) * BASE_VALUE
           normalizedBySymbol[asset.symbol][r.date] = value
-          return { time: r.date as `${number}-${number}-${number}`, value }
+          return [dateToMs(r.date), value]
         })
-
-        const series = chart.addLineSeries({
-          color: asset.color, lineWidth: 1, title: asset.name,
-          priceLineVisible: false, lastValueVisible: true,
-          priceFormat,
-        })
-        series.setData(lineData)
-        seriesRef.current.push(series)
+        newSeriesData.push({ name: asset.name, color: asset.color, width: 1, dashed: false, data })
       }
 
       if (cancelled) return
@@ -333,21 +272,16 @@ export default function PriceChart({
       }
 
       if (showPortfolio && !cancelled) {
-        const data: LineData[] = dates.map((date) => {
+        const data: [number, number][] = dates.map((date) => {
           let value = 0
           for (const asset of assetsWithData) {
             const v = normalizedBySymbol[asset.symbol]?.[date]
             if (v !== undefined) value += v * (asset.weight / 100)
           }
-          return { time: date as `${number}-${number}-${number}`, value }
+          return [dateToMs(date), value]
         })
-        const s = chart.addLineSeries({
-          color: '#ef4444', lineWidth: 2, title: 'Portfolio $',
-          priceLineVisible: false, lastValueVisible: true, priceFormat,
-        })
-        s.setData(data)
-        portfolioSeriesRef.current = s
-        const portValues = data.map((d) => d.value as number)
+        newSeriesData.push({ name: 'Portfolio $', color: '#ef4444', width: 2, dashed: false, data })
+        const portValues = data.map((d) => d[1])
         newStats.push({ name: 'Portfolio $', color: '#ef4444', ...calcStats(portValues, dates[0], dates[dates.length - 1]) })
       }
 
@@ -359,7 +293,7 @@ export default function PriceChart({
         const baseEurRate = lookupRate(effectiveStart, eurByDate, eurSortedDates)
 
         if (baseEurRate) {
-          const eurData: LineData[] = dates.flatMap((date) => {
+          const eurData: [number, number][] = dates.flatMap((date) => {
             let usdValue = 0
             for (const asset of assetsWithData) {
               const v = normalizedBySymbol[asset.symbol]?.[date]
@@ -367,51 +301,26 @@ export default function PriceChart({
             }
             const eurRate = lookupRate(date, eurByDate, eurSortedDates)
             if (!eurRate) return []
-            return [{ time: date as `${number}-${number}-${number}`, value: usdValue * (baseEurRate / eurRate) }]
+            return [[dateToMs(date), usdValue * (baseEurRate / eurRate)] as [number, number]]
           })
-
           if (eurData.length > 0 && !cancelled) {
-            const s = chart.addLineSeries({
-              color: '#22c55e', lineWidth: 2, title: 'Portfolio €',
-              priceLineVisible: false, lastValueVisible: true, lineStyle: 2, priceFormat,
-            })
-            s.setData(eurData)
-            portfolioEurSeriesRef.current = s
-            const eurValues = eurData.map((d) => d.value as number)
-            const eurDates = eurData.map((d) => d.time as string)
+            newSeriesData.push({ name: 'Portfolio €', color: '#22c55e', width: 2, dashed: true, data: eurData })
+            const eurValues = eurData.map((d) => d[1])
+            const eurDates = eurData.map((d) => new Date(d[0]).toISOString().split('T')[0])
             newStats.push({ name: 'Portfolio €', color: '#22c55e', dashed: true, ...calcStats(eurValues, eurDates[0], eurDates[eurDates.length - 1]) })
           }
         }
       }
 
       if (cancelled) return
-
       maxDateRef.current = dates[dates.length - 1]
-      minDateRef.current = dates[0]
+      setSeriesData(newSeriesData)
       setStats(newStats)
-
-      // Set visible range in rAF so the chart has processed the data,
-      // then reveal the chart (setLoading(false)) only after range is set.
-      // Using setVisibleRange with explicit dates avoids fitContent's minBarSpacing limit.
-      rafRef.current = requestAnimationFrame(() => {
-        if (cancelled || !chartRef.current) return
-        try {
-          chartRef.current.timeScale().setVisibleRange({
-            from: dates[0] as Time,
-            to: dates[dates.length - 1] as Time,
-          })
-        } catch { /* ignore */ }
-        setLoading(false)
-      })
+      setLoading(false)
     }
 
     doFetch()
-
-    return () => {
-      cancelled = true
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current)
-      if (fit2Ref.current) clearTimeout(fit2Ref.current)
-    }
+    return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey])
 
@@ -464,16 +373,23 @@ export default function PriceChart({
         >↔</button>
       </div>
 
-      <div className="relative">
-        {loading && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-white dark:bg-gray-950 rounded-lg">
+      <div
+        className="w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700"
+        style={{ height: chartHeight }}
+      >
+        {loading ? (
+          <div className="w-full h-full flex items-center justify-center">
             <span className="text-xs text-gray-400">Carregant dades...</span>
           </div>
+        ) : (
+          <ReactECharts
+            ref={echartsRef}
+            option={option}
+            style={{ width: '100%', height: '100%' }}
+            notMerge={false}
+            opts={{ renderer: 'canvas' }}
+          />
         )}
-        <div
-          ref={chartContainerRef}
-          className="w-full rounded-lg overflow-hidden border border-gray-200 dark:border-gray-700"
-        />
       </div>
 
       {stats.length > 0 && (
