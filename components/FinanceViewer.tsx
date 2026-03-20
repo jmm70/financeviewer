@@ -29,7 +29,7 @@ export default function FinanceViewer() {
     { symbol: '', weight: 0 },
   ])
   const [showPortfolio, setShowPortfolio] = useState(true)
-  const [showPortfolioEur, setShowPortfolioEur] = useState(false)
+  const [showPortfolioEur, setShowPortfolioEur] = useState(true)
   const [scale, setScale] = useState<'normal' | 'log'>('normal')
   const [startDate, setStartDate] = useState('2010-01-01')
   const MIN_START_DATE = '2010-01-01'
